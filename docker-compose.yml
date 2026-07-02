@@ -1,4 +1,34 @@
 services:
+  # Kasa Prometheus exporter - Discovers and polls TP-Link Kasa devices
+  kasa-exporter:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kasa-prometheus:local
+    container_name: kasa-exporter
+    restart: unless-stopped
+    # Host networking lets UDP discovery and direct device polling work on Linux.
+    # For macOS/Windows Docker Desktop, set KASA_TARGETS in .env with explicit IPs.
+    network_mode: host
+    environment:
+      KASA_USERNAME: ${KASA_USERNAME:-}
+      KASA_PASSWORD: ${KASA_PASSWORD:-}
+      KASA_TARGETS: ${KASA_TARGETS:-}
+    command:
+      - "--listen"
+      - "0.0.0.0:9101"
+      - "--scrape-interval"
+      - "${KASA_SCRAPE_INTERVAL:-15}"
+      - "--discovery-timeout"
+      - "${KASA_DISCOVERY_TIMEOUT:-3}"
+      - "--command-timeout"
+      - "${KASA_COMMAND_TIMEOUT:-10}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9101/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   # Prometheus - Metrics storage and querying
   prometheus:
     image: prom/prometheus:v3.4.0
@@ -17,9 +47,10 @@ services:
       - "--web.console.templates=/usr/share/prometheus/consoles"
       - "--web.enable-lifecycle"
     extra_hosts:
-      # Allow Prometheus to reach kasa-exporter running natively on the host
+      # Allow Prometheus to reach kasa-exporter on the host network.
       - "host.docker.internal:host-gateway"
-
+    depends_on:
+      - kasa-exporter
 
   # Grafana - Visualization and dashboards
   grafana:

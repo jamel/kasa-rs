@@ -9,8 +9,9 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
-  # Kasa device metrics from kasa-prometheus exporter
-  # The exporter runs natively on the host for network access to Kasa devices
+  # Kasa device metrics from kasa-prometheus exporter.
+  # The exporter uses host networking, so Prometheus reaches it through the
+  # Docker host gateway.
   - job_name: "kasa"
     static_configs:
       - targets: ["host.docker.internal:9101"]

@@ -4,34 +4,33 @@ A complete monitoring stack for TP-Link Kasa smart home devices using Prometheus
 
 ## Quick Start
 
-**On macOS/Windows** (hybrid mode - exporter runs natively for network access):
-
 ```bash
-# 1. Start Prometheus and Grafana in Docker
-docker compose up -d
+# Optional: configure credentials and/or explicit device targets
+cp .env.example .env
+# edit .env if your devices need credentials or targeted polling
 
-# 2. Build and run the exporter natively (for device discovery)
-cargo build --release -p kasa-prometheus
-./target/release/kasa-prometheus --listen 0.0.0.0:9101
+# Build the exporter image and start the full stack
+docker compose up -d --build
 
-# 3. Open Grafana at http://localhost:3000 (admin/admin)
+# Open Grafana at http://localhost:3000 (admin/admin)
 ```
 
-**On Linux** (everything in Docker):
+By default, the compose stack starts:
+
+- `kasa-exporter` on port 9101
+- Prometheus on port 9090
+- Grafana on port 3000
+
+On Linux, the exporter uses host networking so UDP discovery can find local Kasa devices automatically. On macOS/Windows Docker Desktop, LAN broadcast discovery may not work from containers; set `KASA_TARGETS` in `.env` with comma-separated device IPs, for example:
 
 ```bash
-# Uncomment network_mode: host in docker-compose.yml for kasa-exporter
-docker compose up -d
+KASA_TARGETS=192.168.1.100,192.168.1.101
 ```
 
 ## Stop Services
 
 ```bash
-# Stop Docker services
 docker compose down
-
-# Stop native exporter (if running)
-pkill kasa-prometheus
 ```
 
 ## Services
@@ -40,7 +39,7 @@ pkill kasa-prometheus
 |---------|-----|-------------|
 | Grafana | http://localhost:3000 | Visualization dashboards (admin/admin) |
 | Prometheus | http://localhost:9090 | Metrics storage and querying |
-| Kasa Exporter | http://localhost:9101 | Kasa device metrics exporter (native) |
+| Kasa Exporter | http://localhost:9101 | Kasa device metrics exporter |
 
 ## Architecture
 
@@ -61,32 +60,17 @@ pkill kasa-prometheus
 
 ### Kasa Exporter
 
-The exporter needs access to your local network to discover and poll Kasa devices.
-
-**macOS/Windows (Hybrid Mode):**
-Run the exporter natively on your host machine. Docker Desktop's VM cannot access the host's local network for UDP broadcast discovery.
+The exporter is built from the repository `Dockerfile` and started by `docker compose`. It supports two polling modes:
 
 ```bash
-# Build once
-cargo build --release -p kasa-prometheus
+# Discovery mode: leave KASA_TARGETS empty
+KASA_TARGETS=
 
-# Run with discovery mode (finds devices automatically)
-./target/release/kasa-prometheus --listen 0.0.0.0:9101
-
-# Or run with specific device IPs
-./target/release/kasa-prometheus --listen 0.0.0.0:9101 \
-  --target 192.168.1.100 --target 192.168.1.101
+# Targeted mode: use explicit comma-separated IPs
+KASA_TARGETS=192.168.1.100,192.168.1.101
 ```
 
-**Linux (Full Docker Mode):**
-On Linux, `network_mode: host` works properly. Add the kasa-exporter service back to docker-compose.yml:
-
-```yaml
-kasa-exporter:
-  build: .
-  network_mode: host
-  command: ["--listen", "0.0.0.0:9101"]
-```
+Set `KASA_USERNAME` and `KASA_PASSWORD` in `.env` for devices using KLAP or TPAP authentication. Leave them empty for legacy XOR devices.
 
 ### Prometheus
 
@@ -204,7 +188,7 @@ To import into an existing Grafana instance:
 ### Grafana shows "No data"
 
 1. Check Prometheus is scraping successfully: http://localhost:9090/targets
-2. Verify kasa-exporter is running: http://localhost:9101/metrics
+2. Verify kasa-exporter is running: http://localhost:9101/metrics or `docker compose ps`
 3. Wait for at least one scrape interval (15s by default)
 
 ### Permission denied errors
